@@ -238,10 +238,10 @@ def test_doctor_claude_limits_never_offers_a_status_line(env, capsys, monkeypatc
     assert c["claude-limits"]["state"] == "info" and doc["snippet"] is None
     monkeypatch.setattr("fumes.usagepoll.find_claude", lambda *a, **k: "/opt/claude")
     (env.cfg / statusline.FILE).write_text(json.dumps({
-        "updated": "2026-11-13T09:00:00Z", "five_hour": {"used_percentage": 5, "resets_at": 1900000000}}))
+        "updated": "2026-11-13T10:00:00Z", "five_hour": {"used_percentage": 5, "resets_at": 1900000000}}))
     _, c, doc = checks(capsys)
     assert c["claude-limits"]["state"] == "ok" and "asking Claude Code" in c["claude-limits"]["message"]
-    assert "3 h ago" in c["claude-limits"]["message"] and doc["snippet"] is None
+    assert "2 h ago" in c["claude-limits"]["message"] and doc["snippet"] is None
     monkeypatch.setattr("fumes.usagepoll.find_claude", lambda *a, **k: None)
     s.write_text(json.dumps({"statusLine": {"type": "command", "command": "py -m fumes.statusline"}}))
     _, c, _ = checks(capsys)                                       # one already set up keeps working, and is reported
@@ -249,6 +249,38 @@ def test_doctor_claude_limits_never_offers_a_status_line(env, capsys, monkeypatc
     (env.cfg / "config.toml").write_text('limits_url = "http://z.example/l.json"\n')
     _, c, _ = checks(capsys)
     assert c["claude-limits"]["state"] == "ok" and "limits_url" in c["claude-limits"]["message"]
+
+
+def test_doctor_flags_a_stale_limits_reading_and_names_the_route(env, capsys, monkeypatch):
+    """SPEND-25: a reading older than the strip's own limit (150 minutes) is a fix, never "ok", whichever
+    way the limits are read. NOW is 12:00; 00:00 is 12 hours old, 10:00 is two."""
+    def reading(stamp):
+        (env.cfg / statusline.FILE).write_text(json.dumps({
+            "updated": stamp, "five_hour": {"used_percentage": 5, "resets_at": 1900000000}}))
+    s = env.home / "settings.json"
+    s.write_text(json.dumps({"statusLine": {"type": "command", "command": "py -m fumes.statusline"}}))
+    reading("2026-11-13T00:00:00Z")
+    code, c, _ = checks(capsys)                                    # only the status line: the laptop's case
+    msg = c["claude-limits"]["message"]
+    assert c["claude-limits"]["state"] == "fix" and code != 0
+    assert "stopped updating" in msg and "12 h ago" in msg and "claude.exe" in msg and "limits_url" in msg
+    reading("2026-11-13T10:00:00Z")
+    code, c, _ = checks(capsys)
+    assert c["claude-limits"]["state"] == "ok" and "status line records" in c["claude-limits"]["message"]
+
+    monkeypatch.setattr("fumes.usagepoll.find_claude", lambda *a, **k: "/opt/claude")
+    reading("2026-11-13T00:00:00Z")
+    _, c, _ = checks(capsys)                                       # Fumes asks Claude Code itself, and it has stopped
+    assert c["claude-limits"]["state"] == "fix" and "asking Claude Code" in c["claude-limits"]["message"]
+    assert "Open Claude Code" in c["claude-limits"]["message"]
+
+    (env.cfg / "config.toml").write_text('limits_url = "http://z.example/l.json"\n')
+    _, c, _ = checks(capsys)                                       # a remote limits file nobody writes any more
+    assert c["claude-limits"]["state"] == "fix" and "limits_url" in c["claude-limits"]["message"]
+    assert "still writing the file" in c["claude-limits"]["message"]
+    reading("2026-11-13T09:31:00Z")                                # 149 minutes: inside the limit
+    _, c, _ = checks(capsys)
+    assert c["claude-limits"]["state"] == "ok"
 
 
 def test_statusline_state_reads_untrusted_json(tmp_path):

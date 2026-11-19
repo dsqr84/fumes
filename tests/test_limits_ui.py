@@ -9,6 +9,7 @@ from PyQt6.QtTest import QTest
 
 from fumes import config as cfgmod
 from fumes import feed as feedmod
+from fumes import fmt
 from fumes import limits as lim
 from fumes import ui
 from fumes.peek import LIMITS_KEY, Peek
@@ -191,6 +192,25 @@ def test_failed_limits_fetch_keeps_figures_and_dims_only_the_claude_cell(qapp, r
     assert [c.dim for c in s.provider_cells()] == provider_dim and not s._dim_all and s.age_label() == ""
     s.set_limits(lim.parse_limits(raw_limits), failed=False, now=NOW)
     assert s.cells()[0].dim is False
+
+
+def test_an_old_limits_reading_dims_the_claude_cell_and_says_so(qapp, raw_feed, raw_limits):
+    """SPEND-26: a limits file that still reads but is no longer written looked live. The reading's own
+    'updated' decides: past stale_after_minutes (150) the Claude cell dims and the tooltip gives its age."""
+    s = make(raw_feed, raw_limits)                       # updated 12:16:11, NOW 12:20
+    assert s.cells()[0].dim is False and not s.limits_stale()
+    provider_dim = [c.dim for c in s.provider_cells()]
+    later = NOW + timedelta(hours=12)
+    s.now_fn = lambda: later
+    s.set_limits(lim.parse_limits(raw_limits), failed=False, now=later)      # the same old reading, read "successfully"
+    assert s.cells()[0].dim is True and s.limits_stale()
+    assert [c.dim for c in s.provider_cells()] == provider_dim               # the providers are not touched
+    ts = later.timestamp()
+    tip = fmt.limits_tooltip([(cap, lim.view(w, ts)) for cap, w, _ in lim.windows(s.limits)],
+                             s.limits.updated, later, s.tz, stale=s.limits_stale())
+    assert "Not updating: this reading is 12h old" in tip
+    edge = lim.parse_limits(raw_limits).updated + timedelta(minutes=150)     # exactly the limit is not stale
+    assert not lim.is_stale(s.limits, 150, edge) and lim.is_stale(s.limits, 150, edge + timedelta(seconds=1))
 
 
 def test_provider_failure_does_not_dim_the_claude_cell(qapp, raw_feed, raw_limits):

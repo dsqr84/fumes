@@ -176,6 +176,15 @@ def render_status(doc):
 
 
 # ---------------------------------------------------------------- doctor --
+def _stale(updated, now, stale_after_minutes):
+    """The reading's own 'updated' is older than the strip's staleness limit. An unreadable stamp is not stale."""
+    try:
+        t = datetime.strptime(updated, col.STAMP).replace(tzinfo=timezone.utc)
+    except ValueError:
+        return False
+    return (now - t).total_seconds() > stale_after_minutes * 60
+
+
 def _age(updated, now):
     try:
         t = datetime.strptime(updated, col.STAMP).replace(tzinfo=timezone.utc)
@@ -250,18 +259,40 @@ def run_doctor(folder, store, now, settings_path=None, config_warnings=None, con
     snip = None
     rd = doc["limits"]["reading"]
     last = f"; last reading {_age(rd['updated'], now)}" if rd else "; no reading yet"
+    # A reading older than the strip's own limit is not "ok", whichever way it is read: the bars have
+    # stopped moving. Say which way is stuck and what restarts it.
+    old = bool(rd) and _stale(rd["updated"], now, cfg.stale_after_minutes)
     from . import usagepoll
     if cfg.limits_url:
-        add("claude-limits", "ok", "the Claude limits are read from the address in limits_url" + last)
+        if old:
+            add("claude-limits", "fix", "the Claude limits come from the address in limits_url, but it has "
+                f"stopped updating{last}. Check that the address opens from this computer and that the "
+                "computer behind it is still writing the file")
+        else:
+            add("claude-limits", "ok", "the Claude limits are read from the address in limits_url" + last)
     elif not cfg.show_limits:
         add("claude-limits", "info", "the Claude limits cell is turned off (show_limits = false)")
     elif cfg.limits_poll_minutes > 0 and usagepoll.available(cfg.limits_use_signin):
         how = ("with Claude Code's sign-in on this computer" if usagepoll.available(cfg.limits_use_signin) == "signin"
                else "by asking Claude Code on this computer (claude -p /usage)")
-        add("claude-limits", "ok", f"Fumes reads the Claude limits {how} every "
-            f"{cfg.limits_poll_minutes:g} minutes" + last)
+        if old:
+            add("claude-limits", "fix", f"Fumes reads the Claude limits {how}, but that has stopped "
+                f"working{last}. Open Claude Code on this computer once so it renews its sign-in, then choose "
+                "Refresh now")
+        else:
+            add("claude-limits", "ok", f"Fumes reads the Claude limits {how} every "
+                f"{cfg.limits_poll_minutes:g} minutes" + last)
     elif doc["limits"]["statusline"] == "configured":
-        add("claude-limits", "ok", "Claude Code's status line records the limits" + last)
+        if old:
+            why = ("reading them is turned off (limits_poll_minutes = 0)" if cfg.limits_poll_minutes <= 0 else
+                   "Claude Code's sign-in here has expired or is missing, and no claude.exe was found (an npm "
+                   "install's claude.cmd is not used)")
+            add("claude-limits", "fix", f"the Claude limits have stopped updating{last}. Fumes cannot read them "
+                f"itself: {why}. Only Claude Code's status line records them, and only while Claude Code is open. "
+                "Install Claude Code with its native installer and sign in, or set limits_url to another "
+                "computer's limits file")
+        else:
+            add("claude-limits", "ok", "Claude Code's status line records the limits" + last)
     else:
         why = ("reading them is turned off (limits_poll_minutes = 0)" if cfg.limits_poll_minutes <= 0 else
                "Claude Code is not signed in or not installed on this computer")

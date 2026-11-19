@@ -170,7 +170,14 @@ To build a provider into Fumes for everyone, see
 
 ### Claude limits
 
-Claude limits come from Claude Code on the same computer. There is nothing to set up.
+Claude limits come from Claude Code on the same computer. Fumes needs:
+
+- Claude Code installed on this computer
+- signed in with your Claude subscription, not an API key
+- on Windows, installed with Claude Code's own installer, so there is a `claude.exe`. With an npm
+  install, the bars stop once the sign-in expires.
+
+Then there is nothing to set up:
 
 - Every five minutes, Fumes asks Anthropic for your usage with the sign-in Claude Code already
   keeps on this computer. That is one request to `api.anthropic.com`. The sign-in is never saved,
@@ -179,6 +186,10 @@ Claude limits come from Claude Code on the same computer. There is nothing to se
 - The per-model weekly limit shows as a blue bar.
 - Fumes does not touch Claude Code's settings ([`fumes/guides/claude.md`](fumes/guides/claude.md)).
 - To turn these off, set `limits_use_signin = false` and `limits_poll_minutes = 0`.
+
+If the bars stop updating, the Claude cell dims. Run `fumes-cli doctor` to see why. If you use Claude
+Code only on another computer, the [Claude guide](fumes/guides/claude.md) explains how to read its
+limits from there.
 
 ## Configure
 

@@ -5,6 +5,7 @@ fetch or an absent window, never an exception for the UI thread."""
 
 import math
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 from . import feed as feedmod
 from .feed import FeedError
@@ -115,6 +116,12 @@ def fetch(url, timeout=10):
     """Returns (Limits, raw_obj). Raises FeedError."""
     raw = feedmod.fetch_raw(url, timeout)
     return parse_limits(raw), raw
+
+
+def is_stale(lim, stale_after_minutes, now=None):
+    """Older than the limit (strictly) by the reading's own 'updated': the limits are no longer being read."""
+    now = now or datetime.now(timezone.utc)
+    return (now - lim.updated).total_seconds() > stale_after_minutes * 60
 
 
 def view(window, now_ts) -> View:

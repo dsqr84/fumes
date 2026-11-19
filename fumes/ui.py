@@ -292,9 +292,15 @@ class Strip(QWidget):
                                model=name))
         label_w = max(m["lw"] for m in meters)
         w = LOGO + GAP_LOGO + label_w + GAP_LABEL + BAR_W
-        self._cells.append(Cell("limits", "claude", "", x, w, dim=self.limits_failed, meters=meters,
-                                label_w=label_w))
+        # Dimmed when the last fetch failed, and also when it "worked" but the reading itself is old
+        # (a limits file nothing writes any more reads fine and never changes).
+        self._cells.append(Cell("limits", "claude", "", x, w, dim=self.limits_failed or self.limits_stale(now),
+                                meters=meters, label_w=label_w))
         return x + w
+
+    def limits_stale(self, now=None):
+        return self.limits is not None and limmod.is_stale(self.limits, self.cfg.stale_after_minutes,
+                                                           now or self.now_fn())
 
     def content_height(self):
         return self._h
@@ -515,7 +521,7 @@ class Strip(QWidget):
                 ts = self.now_fn().timestamp()
                 QToolTip.showText(ev.globalPos(), fmt.escape_tooltip(fmt.limits_tooltip(
                     [(cap, limmod.view(w, ts)) for cap, w, _ in limmod.windows(self.limits)],
-                    self.limits.updated, self.now_fn(), self.tz)), self)
+                    self.limits.updated, self.now_fn(), self.tz, stale=self.limits_stale())), self)
             elif c is not None and c.kind == "provider" and self.feed is not None:
                 QToolTip.showText(ev.globalPos(), fmt.tooltip_html(c.provider), self)
             else:

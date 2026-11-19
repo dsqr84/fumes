@@ -255,8 +255,9 @@ def reset_line(v, now, tz=None):
     return f"Resets {when} ({left})"
 
 
-def limits_tooltip(views, updated, now, tz=None):
-    """views: [(caption, limits.View)]. The strip shows no numbers, so they are all here."""
+def limits_tooltip(views, updated, now, tz=None, stale=False):
+    """views: [(caption, limits.View)]. The strip shows no numbers, so they are all here. `stale`: the
+    reading is too old to trust, so say how old it is."""
     from .limits import percent_text
     lines = ["Claude subscription"]
     for cap, v in views:
@@ -268,6 +269,8 @@ def limits_tooltip(views, updated, now, tz=None):
             when, left = _reset_when(v, now, tz)
             lines.append(f"{cap}: {percent_text(v.used)} used, resets {when} ({left})")
     lines.append(f"Updated: {local_dt(updated, tz)}")
+    if stale:
+        lines.append(f"Not updating: this reading is {age_text((now - updated).total_seconds())}")
     return "\n".join(lines)
 
 
