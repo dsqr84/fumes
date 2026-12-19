@@ -7,7 +7,7 @@ from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QDialog, QHBoxLayout, QLabel, QProgressBar, QPushButton, QVBoxLayout
 
 from . import __version__, fonts, update
-from .settings import DARK, LIGHT, Worker
+from .settings import DARK, LIGHT, Worker, button_css
 
 HANDOVER_MS = 90_000      # still running this long after the new copy started: it failed
 
@@ -21,7 +21,7 @@ class UpdateWindow(QDialog):
         self.target = target if target is not None else update.install_dir()
         self._check, self._prepare = checker or update.check, preparer or update.prepare
         self._start = starter or update.launch
-        self.release, self.page, self.state = None, update.RELEASES, ""
+        self.release, self.state = None, ""
         self._cancel = threading.Event()
         c = DARK if theme == "dark" else LIGHT
         self.setWindowTitle("Fumes update")
@@ -30,9 +30,7 @@ class UpdateWindow(QDialog):
         self.setStyleSheet(f"""
         QDialog, QLabel {{ background: {c['bg']}; color: {c['ink']}; font-size: 13px; }}
         QLabel#title {{ font-size: 16px; font-weight: 600; }}
-        QPushButton {{ background: {c['panel']}; color: {c['ink']}; border: 1px solid {c['line']};
-                      border-radius: 6px; padding: 6px 16px; }}
-        QPushButton:hover {{ border-color: {c['accent']}; }}
+        {button_css(c)}
         QProgressBar {{ background: {c['panel']}; border: 1px solid {c['line']}; border-radius: 4px;
                        max-height: 8px; }}
         QProgressBar::chunk {{ background: {c['accent']}; border-radius: 3px; }}
@@ -45,9 +43,9 @@ class UpdateWindow(QDialog):
         self.bar.setTextVisible(False)
         self.progress.connect(self.bar.setValue)
         self.notes, self.go, self.dismiss = QPushButton("See the release"), QPushButton(), QPushButton("Close")
-        self.notes.clicked.connect(lambda: self._open(self.page) if self._open else None)
+        self.notes.clicked.connect(self._see_release)
         self.go.clicked.connect(self._go)
-        self.dismiss.clicked.connect(self.close)
+        self.dismiss.clicked.connect(self.reject)
         row = QHBoxLayout()
         row.addWidget(self.notes)
         row.addStretch(1)
@@ -78,6 +76,10 @@ class UpdateWindow(QDialog):
         self._show("failed", "The update did not work", f"{text}\n\nYou still have version {__version__}.",
                    go="Try again", notes=True)
 
+    def _see_release(self):
+        if self._open:
+            self._open(self.release.page if self.release else update.RELEASES)
+
     def install_failed(self):
         """Shown by the old copy, started again because the new one could not be put in place."""
         self._failed("The new version could not be put in place. Another program may be using the Fumes folder: "
@@ -87,7 +89,7 @@ class UpdateWindow(QDialog):
     def check(self):
         if self.state in ("checking", "downloading", "restarting"):
             return
-        self.release, self.page = None, update.RELEASES
+        self.release = None
         self._show("checking", "Checking for updates...")
         self._run(lambda: self._check(self._http), self._checked)
 
@@ -97,21 +99,20 @@ class UpdateWindow(QDialog):
             return self._failed(self._reason(value))
         if value is None:
             return self._show("current", "Fumes is up to date", f"You have version {__version__}.")
-        self.release, self.page = value, value.page
+        self.release = value
+        can = self.target is not None
         text = f"You have version {__version__}. The download is {value.size / 1e6:.0f} MB."
-        if self.target is None:
-            return self._show("available", f"Version {value.version} is available",
-                              text + "\n\nThis copy cannot replace itself. If it runs from source, use git pull.",
-                              notes=True)
-        self._show("available", f"Version {value.version} is available",
-                   text + "\n\nFumes will restart. Your keys, balances and settings stay as they are.",
-                   go="Install and restart", notes=True, dismiss="Not now")
+        then = ("Fumes will restart. Your keys, balances and settings stay as they are." if can else
+                "This copy cannot replace itself. If it runs from source, use git pull.")
+        self._show("available", f"Version {value.version} is available", f"{text}\n\n{then}",
+                   go="Install and restart" if can else "", notes=True, dismiss="Not now" if can else "Close")
+        return None
 
     # ---- install ----------------------------------------------------------
     def _go(self):
         if self.state == "failed":
             self.check()
-        elif self.state == "available" and self.release and self.target:
+        elif self.state == "available":      # the button shows only with a release and a target
             self._cancel = cancel = threading.Event()
             release, target = self.release, self.target
             self._show("downloading", f"Downloading version {release.version}...", dismiss="Cancel")
@@ -142,14 +143,12 @@ class UpdateWindow(QDialog):
     def _reason(e):
         return str(e) if isinstance(e, update.UpdateError) else f"Something went wrong ({type(e).__name__})."
 
-    def reject(self):                   # Esc
-        self.close()
-
-    def closeEvent(self, ev):           # noqa: N802
+    def reject(self):
+        """Every way out ends here: the button, Esc, and the X (QDialog.closeEvent calls it). Never call close()
+        from it: Qt would take the window as refusing to close."""
         if self.state == "restarting":
-            ev.ignore()
             return
         if self.state == "downloading":
             self._cancel.set()
             self.state = "cancelled"
-        super().closeEvent(ev)
+        super().reject()

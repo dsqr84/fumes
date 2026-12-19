@@ -36,6 +36,13 @@ LIGHT = {"bg": "#f3f3f3", "panel": "#ffffff", "ink": "#1c1c1c", "ink2": "#5c5c5c
 _LIVE = set()      # running workers: a QThread must outlive a closed window
 
 
+def button_css(c):
+    """The push button of the Settings and update windows; c is DARK or LIGHT."""
+    return f"""QPushButton {{ background: {c['panel']}; color: {c['ink']}; border: 1px solid {c['line']};
+                      border-radius: 6px; padding: 6px 16px; }}
+        QPushButton:hover {{ border-color: {c['accent']}; }}"""
+
+
 class Worker(QThread):
     """Runs fn() off the UI thread; emits ("ok", result) or ("err", exception)."""
     finished_with = pyqtSignal(object)
@@ -903,9 +910,7 @@ class SettingsWindow(QWidget):
         QLabel[bad="true"] {{ color: {c['bad']}; }}
         QLineEdit, QTextBrowser, QPlainTextEdit {{ background: {c['panel']}; border: 1px solid {c['line']};
                                                   border-radius: 6px; padding: 6px; }}
-        QPushButton {{ background: {c['panel']}; border: 1px solid {c['line']}; border-radius: 6px;
-                      padding: 6px 16px; }}
-        QPushButton:hover {{ border-color: {c['accent']}; }}
+        {button_css(c)}
         QPushButton:disabled {{ color: {c['ink2']}; }}
         QCheckBox {{ spacing: 8px; }}
         """

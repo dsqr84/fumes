@@ -29,7 +29,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from . import __version__, win
+from . import FAILED, FINISH, UPDATED, __version__, win  # noqa: F401 (FINISH: for updatewin)
 from .collect.http import USER_AGENT, Http, ProviderError
 
 REPO = "dsqr84/fumes"
@@ -44,8 +44,6 @@ DEADLINE = 30 * 60
 ROOT = "Fumes"                                    # the one folder in the zip
 ENTRIES = ("_internal", win.CLI_EXE, win.GUI_EXE)  # _internal first: it cannot move while any copy runs
 FOLDER = ".update"
-FINISH, UPDATED, FAILED = "--finish-update", "--updated", "--update-failed"
-FLAGS = (FINISH, UPDATED, FAILED)
 VERSION_RE = re.compile(r"v(\d{1,5})\.(\d{1,5})\.(\d{1,5})")
 
 
@@ -126,7 +124,7 @@ def _open(url):
 
 def download(release, dest, progress=None, cancelled=None, opener=_open):
     """Stream the zip to dest, checking its size and SHA-256. Raises UpdateError or Cancelled."""
-    digest, n, end = hashlib.sha256(), 0, time.monotonic() + DEADLINE
+    digest, n, shown, end = hashlib.sha256(), 0, -1, time.monotonic() + DEADLINE
     try:
         with opener(release.url) as r, open(dest, "wb") as f:
             while chunk := r.read(256 * 1024):
@@ -139,14 +137,29 @@ def download(release, dest, progress=None, cancelled=None, opener=_open):
                     raise UpdateError("The download took too long.")
                 digest.update(chunk)
                 f.write(chunk)
-                if progress:
-                    progress(n * 100 // release.size)
+                percent = n * 100 // release.size
+                if progress and percent != shown:
+                    progress(percent)
+                    shown = percent
     except (UpdateError, Cancelled):
         raise
     except Exception as e:  # noqa: BLE001 (URLError, timeout, a full disk)
         raise UpdateError(f"The download failed ({type(e).__name__}).") from None
     if n != release.size or digest.hexdigest() != release.sha256:
         raise UpdateError("The download does not match its checksum, so it was discarded.")
+
+
+def _expected(info):
+    """Is this zip entry one a Fumes release holds: Fumes/<one of ENTRIES>/..., with a plain, safe name?"""
+    name = info.orig_filename      # what the zip really says, before zipfile tidies it for this system
+    parts = PurePosixPath(name).parts
+    if any(c in name for c in '\\:\0') or stat.S_ISLNK(info.external_attr >> 16):
+        return False
+    if any(p == ".." or p != p.rstrip(". ") for p in parts):
+        return False
+    if parts[:1] != (ROOT,):       # an absolute path starts with "/" here
+        return False
+    return parts[1] in ENTRIES if len(parts) > 1 else info.is_dir()
 
 
 def unpack(zip_path, dest):
@@ -156,15 +169,8 @@ def unpack(zip_path, dest):
             infos = z.infolist()
             if len(infos) > MAX_FILES or sum(i.file_size for i in infos) > MAX_UNPACKED:
                 raise UpdateError("The update is too large to be a Fumes release.")
-            for i in infos:
-                # orig_filename: what the zip really says, before zipfile tidies it for this system
-                name = i.orig_filename
-                parts = PurePosixPath(name).parts
-                if (any(c in name for c in '\\:\0') or name.startswith("/") or ".." in parts
-                        or any(p != p.rstrip(". ") for p in parts)
-                        or len(parts) < 2 and not i.is_dir() or parts[:1] != (ROOT,)
-                        or len(parts) > 1 and parts[1] not in ENTRIES or stat.S_ISLNK(i.external_attr >> 16)):
-                    raise UpdateError("The update has an unexpected file in it, so it was discarded.")
+            if not all(map(_expected, infos)):
+                raise UpdateError("The update has an unexpected file in it, so it was discarded.")
             for i in infos:
                 z.extract(i, dest)
     except (zipfile.BadZipFile, OSError, RuntimeError, NotImplementedError) as e:
@@ -223,6 +229,16 @@ def remove(folder, tries=1, wait=1.0):
             if n == tries - 1:
                 raise
             time.sleep(wait)
+
+
+def clean_up():
+    """Clear what the update that started this copy left behind. Slow: not for the UI thread."""
+    target = install_dir()
+    if target is not None:
+        try:
+            remove(target / FOLDER, tries=30)
+        except OSError:
+            pass                     # the next update clears it
 
 
 def _move(src, dst, end, sleep):

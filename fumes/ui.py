@@ -736,14 +736,14 @@ class CollectThread(QThread):
     """Local collection: asks each provider's own API with the saved keys. Same signal as FetchThread."""
     done = pyqtSignal(object, object, str)  # feed or None, raw payload or None, error text
 
-    def __init__(self, store, ledger, http, previous, enabled, parent=None, custom=()):
+    def __init__(self, store, ledger, http, previous, enabled, now, parent=None, custom=()):
         super().__init__(parent)
         self.store, self.ledger, self.http = store, ledger, http
-        self.previous, self.enabled, self.custom = previous, enabled, list(custom)
+        self.previous, self.enabled, self.now, self.custom = previous, enabled, now, list(custom)
 
     def run(self):
         try:
-            payload, failed = collect.collect(datetime.now(timezone.utc), self.store, self.ledger,
+            payload, failed = collect.collect(self.now, self.store, self.ledger,
                                               http=self.http, previous=self.previous, enabled=self.enabled,
                                               custom=self.custom)
             if self.ledger.anchors or self.ledger.samples:   # nothing to remember: write nothing
@@ -808,7 +808,7 @@ class App:
     """Owns the strip, tray, timers and the fetch thread."""
 
     def __init__(self, cfg: Config, state: State, user_logo_dir=None, store=None, ledger=None, http=None,
-                 config_path=None):
+                 config_path=None, now_fn=None):
         self.cfg, self.state = cfg, state
         self.folder = Path(user_logo_dir or cfgmod.config_dir())
         self.config_path = Path(config_path) if config_path else self.folder / "config.toml"
@@ -817,6 +817,8 @@ class App:
         self.ledger = ledger if ledger is not None else collect.Ledger.load(self.folder / "ledger.json")
         self.http = http
         self.strip = Strip(cfg, user_logo_dir)
+        if now_fn:
+            self.strip.now_fn = now_fn     # before the first refresh, below
         self.strip.offset = state.offset
         self.strip.collapsed = state.collapsed
         self.strip.collapsedChanged.connect(self._save_collapsed)
@@ -886,14 +888,7 @@ class App:
     def after_update(self, flag):
         """This copy was started by an update: say how it went, and clear what it left behind."""
         from . import __version__, update
-        target = update.install_dir()
-        if target is not None:
-            def clear():
-                try:
-                    update.remove(target / update.FOLDER, tries=30)
-                except OSError:
-                    pass                  # the next update clears it
-            threading.Thread(target=clear, daemon=True).start()
+        threading.Thread(target=update.clean_up, daemon=True).start()
         if flag == update.UPDATED:
             self.tray.showMessage("Fumes", f"Fumes was updated to version {__version__}.", tray_icon())
         else:
@@ -991,7 +986,7 @@ class App:
             prev = self.state.cache if isinstance(self.state.cache, dict) else None
             # providers.json is read at every refresh, so an edit in Settings applies at the next one
             self.thread = CollectThread(self.store, self.ledger, self.http, prev, self.cfg.providers or None,
-                                        custom=custom.load(self.folder))
+                                        self.strip.now_fn(), custom=custom.load(self.folder))
         self.thread.done.connect(self._fetched)
         self.thread.start()
 

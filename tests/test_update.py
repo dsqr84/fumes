@@ -221,7 +221,6 @@ def test_only_the_release_build_can_replace_itself(install, monkeypatch):
 
 
 def test_the_flags(monkeypatch):
-    assert entry.UPDATE_FLAGS == up.FLAGS
     seen = []
     monkeypatch.setattr(up, "finish", lambda args: seen.append(args) or 7)
     assert entry.main(["--finish-update", "--config", "x"]) == 7 and seen == [["--config", "x"]]
@@ -298,10 +297,27 @@ def test_closing_the_window_cancels_the_download(qapp):
     w = window(preparer=slow, starter=lambda *a: started.append(a))
     w.check()
     wait(qapp, w, "available")
+    w.show()
     w.go.click()
     assert w.state == "downloading"
-    w.close()
+    w.dismiss.click()                                # "Cancel"
+    assert not w.isVisible()
     release_it.set()
     w.worker.wait(5000)
     qapp.processEvents()
     assert w.state == "cancelled" and started == []
+
+
+@pytest.mark.parametrize("how", ["button", "x", "esc"])
+def test_every_way_of_closing_the_window_works(qapp, how):
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtTest import QTest
+    w = window(checker=lambda http: None)
+    for _ in range(2):                               # the one window is shown again the next time
+        w.check()
+        wait(qapp, w, "current")
+        w.show()
+        {"button": w.dismiss.click, "x": w.windowHandle().close,
+         "esc": lambda: QTest.keyClick(w, Qt.Key.Key_Escape)}[how]()
+        qapp.processEvents()
+        assert not w.isVisible()

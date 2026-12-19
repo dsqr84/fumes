@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 
+from . import FINISH, UPDATE_FLAGS
 from . import config as cfgmod
 from . import feed as feedmod
 from . import limits as limmod
@@ -36,7 +37,6 @@ def _demo_providers(folder):
     ])
 
 
-UPDATE_FLAGS = ("--finish-update", "--updated", "--update-failed")   # update.FLAGS, without loading it here
 COMMANDS = ("key", "anchor", "collect", "status", "doctor", "setup-prompt", "statusline")
 
 
@@ -173,7 +173,7 @@ def cli(argv):
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     flag = argv.pop(0) if argv and argv[0] in UPDATE_FLAGS else None
-    if flag == UPDATE_FLAGS[0]:            # the new copy, putting itself in place (update.py)
+    if flag == FINISH:                     # the new copy, putting itself in place (update.py)
         from . import update
         return update.finish(argv)
     if flag:
