@@ -36,6 +36,7 @@ def _demo_providers(folder):
     ])
 
 
+UPDATE_FLAGS = ("--finish-update", "--updated", "--update-failed")   # update.FLAGS, without loading it here
 COMMANDS = ("key", "anchor", "collect", "status", "doctor", "setup-prompt", "statusline")
 
 
@@ -170,7 +171,14 @@ def cli(argv):
 
 
 def main(argv=None):
-    code = cli(list(sys.argv[1:] if argv is None else argv))
+    argv = list(sys.argv[1:] if argv is None else argv)
+    flag = argv.pop(0) if argv and argv[0] in UPDATE_FLAGS else None
+    if flag == UPDATE_FLAGS[0]:            # the new copy, putting itself in place (update.py)
+        from . import update
+        return update.finish(argv)
+    if flag:
+        sys.argv[1:] = argv                # Restart passes sys.argv on: the flag is for this start only
+    code = cli(argv)
     if code is not None:
         return code
     ap = argparse.ArgumentParser(prog="fumes")
@@ -284,6 +292,8 @@ def main(argv=None):
     guard = single.take_over()  # noqa: F841 (before State.load: the old copy saves as it quits)
     state = cfgmod.State.load(folder / "state.json")
     keep = ui.App(cfg, state, user_logo_dir=folder, config_path=cfg_path)  # noqa: F841 (keeps references alive)
+    if flag:
+        keep.after_update(flag)
     return app.exec()
 
 

@@ -100,6 +100,13 @@ These are durable facts about the code: how the parts fit and what is baked in t
 - **One copy at a time** (`single.py`): each start connects to the local socket `fumes-<user>` (a named pipe on
   Windows), asks the running copy to quit, waits up to 5 s, then listens itself, before `state.json` is read. A copy
   older than this guard cannot be asked and has to be ended by hand once. Tested with two processes on Linux; **not run on Windows**.
+- **Updates** (`update.py`, Qt-free; `updatewin.py`): the running copy downloads and unpacks to `<install>/.update/Fumes`,
+  then starts that copy with `--finish-update`. It asks the old one to quit (`single.py`), swaps `_internal`,
+  `fumes-cli.exe` and `Fumes.exe` by renames, undoes them all on a failure, and starts the installed `Fumes.exe` with
+  `--updated` or `--update-failed`. Nothing else in the install folder is touched. A new top-level file in the zip must be
+  added to `update.ENTRIES` **one release before** it ships, or the installed versions refuse the zip. The old copy's
+  updater fetches and the new copy's finishes, so both sides of `.update` must stay compatible. The swap is tested on
+  Windows in `release.yml`.
 - **Font**: Inter 4.1, bundled in `fumes/fonts/` (static TTFs, SIL OFL, licence beside them) and loaded by
   `fonts.py` onto the strip; the peek inherits it. Tabular figures (`tnum`) only on the strip's figure font: in the
   peek they space out the hyphens in model names. If loading fails the system font is kept.

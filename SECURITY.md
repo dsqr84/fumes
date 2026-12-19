@@ -36,6 +36,13 @@ what they get, and steps to reproduce; never include a real key.
   no console, its own key only (as `FUMES_KEY`), bounded output and a timeout. Batch files are
   refused, because Windows passes their arguments through `cmd.exe`. Commands are never taken from a
   remote feed.
+- **Updates** happen only when you choose **Check for updates** and then **Install and restart**. Fumes asks
+  GitHub's API for this repository's latest release, builds the download address itself, follows redirects
+  only to GitHub's own hosts over HTTPS, and refuses a file whose size or SHA-256 differs from GitHub's
+  answer, or a zip with any unexpected path. Only a higher version is offered. No key is read or sent. The
+  checksum comes from GitHub too, so it catches a damaged or swapped download, not a compromised GitHub
+  account: Fumes does not check the build attestation for you. Windows SmartScreen does not see files
+  Fumes downloads itself.
 - **Releases** are built by `.github/workflows/release.yml` on GitHub's runners from the tagged
   source, with every action pinned to a commit and every Python package to its PyPI hash, a SHA-256
   file beside each zip and, for the public repository, a build provenance attestation

@@ -195,7 +195,7 @@ def restart_argv(root=None, exe=None, args=None):
     return [exe, "-c", _launch_code(root), *args]
 
 
-def relaunch(argv=None, popen=None):
+def relaunch(argv=None, popen=None, env=None):
     """Start a fresh copy, detached so it outlives this process. Returns True if it started."""
     try:
         argv = argv or restart_argv()
@@ -205,7 +205,7 @@ def relaunch(argv=None, popen=None):
             flags = 0
             if ON_WINDOWS:
                 flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-            popen = lambda a: subprocess.Popen(a, creationflags=flags, close_fds=True,  # noqa: E731
+            popen = lambda a: subprocess.Popen(a, creationflags=flags, close_fds=True, env=env,  # noqa: E731
                                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                                stderr=subprocess.DEVNULL)
         popen(argv)

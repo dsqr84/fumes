@@ -219,7 +219,7 @@ def test_menu_has_details_not_the_old_item(qapp, raw_feed_live):
 
     class Fake:
         strip = s
-        reset_position = refresh = refresh_all = open_details_window = open_settings = _set_autostart = restart = staticmethod(lambda *a: None)
+        reset_position = refresh = refresh_all = open_details_window = open_settings = _set_autostart = restart = check_updates = staticmethod(lambda *a: None)
     menu = ui.build_menu(Fake)
     texts_ = [a.text() for a in menu.actions() if not a.isSeparator()]
     assert "Details…" in texts_ and "Open details page" not in texts_

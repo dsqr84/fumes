@@ -2,6 +2,7 @@
 
 import json
 import math
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -797,6 +798,7 @@ def build_menu(app):
     app.autostart.toggled.connect(app._set_autostart)
     menu.addAction(app.autostart)
     menu.addSeparator()
+    menu.addAction("Check for updates…", app.check_updates)
     menu.addAction("Restart", app.restart)
     menu.addAction("Quit", QApplication.quit)
     return menu
@@ -824,6 +826,7 @@ class App:
         self.thread = None
         self.limits_thread = None
         self.details_window = None
+        self.update_window = None
         self.strip.on_details = self.open_details_window
 
         if state.cache:
@@ -873,6 +876,42 @@ class App:
         """Start a fresh copy, then quit this one. If the new one cannot start, keep running."""
         if win.relaunch():
             QApplication.quit()
+
+    def check_updates(self):
+        """The one shared update window (updatewin.py). GitHub is asked only when the user chooses this."""
+        w = self._update_window()
+        w.check()
+        self._raise(w)
+
+    def after_update(self, flag):
+        """This copy was started by an update: say how it went, and clear what it left behind."""
+        from . import __version__, update
+        target = update.install_dir()
+        if target is not None:
+            def clear():
+                try:
+                    update.remove(target / update.FOLDER, tries=30)
+                except OSError:
+                    pass                  # the next update clears it
+            threading.Thread(target=clear, daemon=True).start()
+        if flag == update.UPDATED:
+            self.tray.showMessage("Fumes", f"Fumes was updated to version {__version__}.", tray_icon())
+        else:
+            w = self._update_window()
+            w.install_failed()
+            self._raise(w)
+
+    def _update_window(self):
+        from .updatewin import UpdateWindow
+        if self.update_window is None:
+            self.update_window = UpdateWindow(self.strip.theme, opener=lambda url: links.open_link(self.cfg, url))
+        return self.update_window
+
+    @staticmethod
+    def _raise(w):
+        w.show()
+        w.raise_()
+        w.activateWindow()
 
     def open_settings(self, page=None):
         """The one shared Settings window: created on first use, raised when already open."""

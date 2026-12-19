@@ -30,6 +30,10 @@ jobs:
       - name: Install pinned, hashed dependencies
         run: python -m pip install --require-hashes --no-deps -r requirements-release.txt
 
+      - name: The tag matches the version in the source    # else the update check would offer it for ever
+        if: github.ref_type == 'tag'
+        run: python -c "import os, fumes; assert os.environ['GITHUB_REF_NAME'] == 'v' + fumes.__version__"
+
       - name: Tests (on Windows)
         env:
           QT_QPA_PLATFORM: offscreen
@@ -46,6 +50,31 @@ jobs:
           & $cli doctor; if ($LASTEXITCODE -gt 1) { exit 1 }
           '{"context_window": {"used_percentage": 5}}' | & $cli statusline
           if (-not (Test-Path "dist\Fumes\Fumes.exe")) { exit 1 }
+          exit 0
+
+      - name: Test the in-place update      # a running copy is replaced by the next one, and other files stay
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP\appdata"
+          $install = "$env:RUNNER_TEMP\Fumes install"
+          Copy-Item dist\Fumes $install -Recurse
+          "old" | Out-File "$install\_internal\old.txt"
+          "mine" | Out-File "$install\mine.txt"
+          New-Item -ItemType Directory "$install\.update" | Out-Null
+          Copy-Item dist\Fumes "$install\.update\Fumes" -Recurse
+          $before = Start-Process "$install\Fumes.exe" -PassThru
+          Start-Sleep 8
+          if ($before.HasExited) { Write-Error "the old copy did not start"; exit 1 }
+          $finish = Start-Process "$install\.update\Fumes\Fumes.exe" -ArgumentList "--finish-update" -PassThru
+          if (-not $finish.WaitForExit(90000)) { Write-Error "the update did not finish"; exit 1 }
+          Start-Sleep 12
+          $now = @(Get-Process Fumes -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$install\Fumes.exe" })
+          $ok = $before.HasExited -and $now.Count -eq 1 -and -not (Test-Path "$install\_internal\old.txt") `
+            -and (Test-Path "$install\mine.txt") -and -not (Test-Path "$install\.update")
+          "finish exit: $($finish.ExitCode); old exited: $($before.HasExited); running: $($now.Count)"
+          Get-ChildItem $install -Force | Format-Table Name
+          $now | Stop-Process -Force
+          if (-not $ok) { Write-Error "the update was not put in place"; exit 1 }
           exit 0
 
       - name: Zip and checksum

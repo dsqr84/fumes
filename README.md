@@ -8,7 +8,7 @@ is left on your AI accounts:
 
 ![Fumes on a dark taskbar](docs/screenshot-dark.png)
 
-> **Status: early release (v0.1.1), Windows 11 only.** Fumes reads DeepSeek, OpenAI, fal.ai and the
+> **Status: early release (v0.2.0), Windows 11 only.** Fumes reads DeepSeek, OpenAI, fal.ai and the
 > Anthropic API with your own keys, kept in Windows Credential Manager. The download is a zip:
 > there is no installer yet, and the programs are not code-signed.
 
@@ -45,6 +45,7 @@ is left on your AI accounts:
   - **Refresh now**
   - **Details**: totals, a 30-day spend chart and a card for each provider
   - **Start with Windows**
+  - **Check for updates**: asks GitHub for a newer release, and installs it and restarts if you say so
   - **Restart** and **Quit**
 
 ## Download (Windows 11)
@@ -55,6 +56,15 @@ is left on your AI accounts:
 3. Run `Fumes.exe`.
 
 The folder also holds `fumes-cli.exe`, the command-line version. The commands on this page use it.
+
+### Update
+
+Right-click the strip and choose **Check for updates**, then **Install and restart**. Fumes downloads the
+new release from this repository, checks it against the checksum GitHub reports, replaces its own files and
+starts again. Your keys, balances and settings stay. If the new version cannot be put in place, the old one
+comes back. Fumes never checks by itself.
+
+Versions before 0.2.0 have no such menu item: download the new zip once by hand. A copy run from source is updated with `git pull`.
 
 ### Check what you downloaded
 
