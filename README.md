@@ -8,7 +8,7 @@ is left on your AI accounts:
 
 ![Fumes on a dark taskbar](docs/screenshot-dark.png)
 
-> **Status: first release (v0.1.0), Windows 11 only.** Fumes reads DeepSeek, OpenAI, fal.ai and the
+> **Status: early release (v0.1.1), Windows 11 only.** Fumes reads DeepSeek, OpenAI, fal.ai and the
 > Anthropic API with your own keys, kept in Windows Credential Manager. The download is a zip:
 > there is no installer yet, and the programs are not code-signed.
 

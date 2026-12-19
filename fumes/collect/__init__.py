@@ -7,7 +7,8 @@ the peeks and the cache treat the two alike. Each provider is a module in this p
     KEY_LABEL           what kind of key it needs, as shown in Settings ("Admin key")
     ANCHORED            True when it has no balance API and the user enters the credit by hand
     run(ctx) -> dict    {"rows": [(day "YYYY-MM-DD", label, usd)], "balance": float | None, "note": str}
-    spend_today(ctx)    (ANCHORED only) dollars spent so far today, for a new anchor's day_spend
+    spend_today(ctx)    (ANCHORED only) dollars spent so far today, for a new anchor's day_spend; None when
+                        the provider does not report a day until it is over
 
 run() raises NotConnected when there is no usable key, ProviderError when the provider cannot be
 read this time. Days are UTC, because the providers' daily buckets are.
@@ -206,7 +207,12 @@ def set_anchor(pid, usd, now, store, ledger, http=None, custom=()):
     if key:
         ctx = Context(now=now, key=key, http=http or Http(), ledger=ledger, pid=pid)
         try:
-            day_spend = float(mod.spend_today(ctx))
+            spent = mod.spend_today(ctx)
+            if spent is None:
+                warning = (f"{mod.NAME} reports a day's spend only after the day ends (midnight UTC), so anything "
+                           "already spent today will be subtracted again then and the balance can read low.")
+            else:
+                day_spend = float(spent)
         except (ProviderError, NotConnected) as e:
             warning = f"Could not read today's spend ({e}); assuming nothing spent yet today."
     rec = ledger.set_anchor(pid, usd, now, day_spend)

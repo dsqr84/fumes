@@ -125,6 +125,13 @@ def test_set_anchor_warns_when_spend_unreadable(tmp_path):
     assert rec["day_spend"] == 0.0 and warn == ""
 
 
+def test_set_anchor_says_when_the_provider_does_not_report_today(tmp_path):
+    http = FakeHttp(routes())
+    rec, warn = col.set_anchor("anthropic", 42.19, NOW, MemoryStore(ALL), led(tmp_path), http)
+    assert rec["usd"] == 42.19 and rec["day_spend"] == 0.0 and http.calls == []
+    assert "after the day ends" in warn and "read low" in warn and "Could not read" not in warn
+
+
 def test_set_anchor_rejects_unanchored_and_bad_amount(tmp_path):
     with pytest.raises(ValueError):
         col.set_anchor("deepseek", 5, NOW, MemoryStore(), led(tmp_path))

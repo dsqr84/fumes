@@ -35,3 +35,7 @@ the right key. Convert it to a team first; you can be its only member.
 Open [Billing](https://platform.claude.com/settings/billing), copy your **credit balance**, and enter
 it under **Credit balance** here. Fumes subtracts the cost report's spend from then on; enter it
 again after each top-up.
+
+The cost report covers finished days only (they end at midnight UTC). Anything you spent on the day you
+enter the balance, before entering it, is subtracted again once that day is reported, so the balance can
+read low. Entering it early in the UTC day keeps the difference small.

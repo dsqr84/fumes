@@ -1,6 +1,6 @@
 {
   "name": "fumes",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Set up Fumes, the Windows taskbar strip of AI balances and Claude usage limits, and add providers it does not support. Your API keys are never shown to the assistant.",
   "author": {"name": "Fumes contributors"},
   "homepage": "https://github.com/dsqr84/fumes",

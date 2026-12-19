@@ -147,8 +147,8 @@ def cli(argv):
             rec, warning = col.set_anchor(rest[0], usd, _now(), make_store(), ledger, http=make_http(),
                                           custom=mine)
             ledger.save()
-            print(f"{rest[0]}: balance recorded {col.money(rec['usd'])} (today's spend so far "
-                  f"{col.money(rec['day_spend'])})")
+            print(f"{rest[0]}: balance recorded {col.money(rec['usd'])}"
+                  + ("" if warning else f" (today's spend so far {col.money(rec['day_spend'])})"))
             if warning:
                 print(f"warning: {warning}")
             return 0

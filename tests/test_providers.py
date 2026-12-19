@@ -215,7 +215,9 @@ def test_anthropic_auth_refusals_not_connected(tmp_path, status):
     with pytest.raises(NotConnected) as e:
         anthropic.run(ctx("anthropic", FakeHttp({AN: (status, body)}), tmp_path, key="sk-ant-admin01-zzz"))
     msg = str(e.value)
-    assert "workspace API key" not in msg and "individual accounts" in msg and "convert yours to a team" in msg
+    assert "workspace API key" not in msg and LEAK not in msg and "zzz" not in msg
+    assert ("deactivated" in msg) == (status == 401)
+    assert ("individual accounts" in msg and "convert yours to a team" in msg) == (status != 401)
 
 
 def test_anthropic_other_error_clean(tmp_path):
@@ -224,10 +226,9 @@ def test_anthropic_other_error_clean(tmp_path):
     assert str(e.value) == "HTTP 500 (api_error)"
 
 
-def test_anthropic_spend_today(tmp_path):
-    http = FakeHttp({AN: (200, {"data": [{"starting_at": "2026-11-13T00:00:00Z", "results": [{"amount": 150}]},
-                                         {"starting_at": "2026-11-12T00:00:00Z", "results": [{"amount": 900}]}]})})
-    assert anthropic.spend_today(ctx("anthropic", http, tmp_path)) == 1.5
+def test_anthropic_spend_today_is_unknown_and_never_asked(tmp_path):
+    http = FakeHttp({AN: (400, {"error": {"type": "invalid_request_error"}})})   # what it answers for today alone
+    assert anthropic.spend_today(ctx("anthropic", http, tmp_path)) is None and http.calls == []
 
 
 def test_provider_metadata():

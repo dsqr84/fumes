@@ -1,13 +1,21 @@
 """The App's local collection: cfg.url empty -> collect on a QThread with injected store, ledger and Http."""
 import json
 import time
+from datetime import datetime
 
 from fakes import FakeHttp
 from fumes import config as cfgmod
 from fumes import ui
 from fumes.collect.ledger import Ledger
 from fumes.keystore import MemoryStore
-from test_collect import ALL, routes
+from test_collect import ALL, NOW, routes
+
+
+class PinnedDatetime(datetime):
+    """The day routes() has figures for: month-to-date would otherwise change with the real calendar."""
+    @classmethod
+    def now(cls, tz=None):
+        return NOW.astimezone(tz)
 
 
 def wait_for(qapp, app, timeout=10):
@@ -28,7 +36,8 @@ def make_app(tmp_path, http, keys, url="", providers=None):
     return ui.App(cfg, state, user_logo_dir=tmp_path, store=MemoryStore(keys), ledger=ledger, http=http), state, ledger
 
 
-def test_empty_url_collects_locally_off_the_ui_thread(qapp, tmp_path):
+def test_empty_url_collects_locally_off_the_ui_thread(qapp, tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "datetime", PinnedDatetime)
     http = FakeHttp(routes())
     app, state, ledger = make_app(tmp_path, http, ALL)
     try:

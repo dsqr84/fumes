@@ -2,7 +2,6 @@
 subscription. No balance API, so the balance is the user's entered credit minus the cost since."""
 
 import urllib.parse
-from datetime import timezone
 
 from . import NotConnected, ProviderError, anchored_note, fetch_start, utc_day
 from .http import refusal
@@ -27,6 +26,9 @@ def costs(ctx, start):
         if status in (401, 403, 404):
             if ctx.key.startswith("sk-ant-api"):
                 why = "This is a workspace API key; the cost report needs an Admin key (sk-ant-admin…)."
+            elif status == 401:
+                why = ("The saved Admin key is not accepted: it was deactivated, deleted or mistyped. Create a new "
+                       "one in the Claude Console (Settings, Admin keys) and save it in Settings.")
             else:
                 why = ("The Admin API is not available to individual accounts: convert yours to a team in the "
                        "Claude Console (Settings, Organization), then create a key on the Admin keys page.")
@@ -65,5 +67,5 @@ def run(ctx):
 
 
 def spend_today(ctx):
-    today = ctx.now.astimezone(timezone.utc).date()
-    return sum(usd for day, _, usd in costs(ctx, today) if day == today.isoformat())
+    """None: the cost report holds finished UTC days only, and answers HTTP 400 when asked for today alone."""
+    return None
